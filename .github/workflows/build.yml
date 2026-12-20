@@ -1,53 +1,67 @@
-
-name: Build IRON ROBI
+name: Build IRON ROBI Firmware
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version'
-        required: true
-        default: '6.9.0'
-      source:
-        description: 'Source code (base64)'
-        required: true
+        description: 'Version tag (e.g. 7.0.2)'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths:
+      - 'IRON_ROBI/IRON_ROBI.ino'
+      - '.github/workflows/build.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: arduino/setup-arduino-cli@v1
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v1
 
-      - name: Install ESP32 Core
+      - name: Install ESP32 core
         run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls \
+            https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
 
-      - name: Install Libraries
+      - name: Install libraries
         run: |
           arduino-cli lib install "ArduinoJson"
           arduino-cli lib install "U8g2"
           arduino-cli lib install "Adafruit NeoPixel"
-          arduino-cli lib install --git-url https://github.com/schreibfaul1/ESP32-audioI2S.git
-
-      - name: Write Source
-        run: |
-          mkdir -p build/IRON_ROBI
-          echo "${{ github.event.inputs.source }}" | base64 -d > build/IRON_ROBI/IRON_ROBI.ino
+          cd ~/Arduino/libraries
+          git clone https://github.com/schreibfaul1/ESP32-audioI2S.git
 
       - name: Compile
         run: |
-          arduino-cli compile --fqbn esp32:esp32:esp32s3:PartitionScheme=huge_app \
-            --output-dir build/out build/IRON_ROBI
+          mkdir -p build/out
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32s3:PSRAM=opi,FlashSize=16M,PartitionScheme=app3M_fat9M_16MB \
+            --output-dir build/out \
+            IRON_ROBI
+
+      - name: Get version
+        id: ver
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            VER="${{ github.event.inputs.version }}"
+          else
+            VER=$(grep -oP 'ROBI_VERSION "\K[^"]+' IRON_ROBI/IRON_ROBI.ino | head -1)
+          fi
+          echo "version=$VER" >> $GITHUB_OUTPUT
 
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
-          tag_name: v${{ github.event.inputs.version }}
-          name: IRON ROBI v${{ github.event.inputs.version }}
-          body: "Auto-built firmware"
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: IRON ROBI v${{ steps.ver.outputs.version }}
           files: build/out/IRON_ROBI.ino.bin
           draft: false
           prerelease: false
