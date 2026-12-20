@@ -30,7 +30,7 @@ jobs:
           arduino-cli lib install "ArduinoJson"
           arduino-cli lib install "U8g2"
           arduino-cli lib install "Adafruit NeoPixel"
-          arduino-cli lib install "ESP32-AudioI2S"
+          arduino-cli lib install --git-url https://github.com/schreibfaul1/ESP32-audioI2S.git
 
       - name: Write Source
         run: |
