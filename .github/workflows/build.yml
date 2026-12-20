@@ -1,1 +1,55 @@
 
+name: Build IRON ROBI
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version'
+        required: true
+        default: '6.9.0'
+      source:
+        description: 'Source code (base64)'
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v1
+
+      - name: Install ESP32 Core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+
+      - name: Install Libraries
+        run: |
+          arduino-cli lib install "ArduinoJson"
+          arduino-cli lib install "U8g2"
+          arduino-cli lib install "Adafruit NeoPixel"
+          arduino-cli lib install "ESP32-AudioI2S"
+
+      - name: Write Source
+        run: |
+          mkdir -p build/IRON_ROBI
+          echo "${{ github.event.inputs.source }}" | base64 -d > build/IRON_ROBI/IRON_ROBI.ino
+
+      - name: Compile
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32s3:PartitionScheme=huge_app \
+            --output-dir build/out build/IRON_ROBI
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v${{ github.event.inputs.version }}
+          name: IRON ROBI v${{ github.event.inputs.version }}
+          body: "Auto-built firmware"
+          files: build/out/IRON_ROBI.ino.bin
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
